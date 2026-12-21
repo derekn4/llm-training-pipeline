@@ -3,3 +3,9 @@
 data/
 *.bin
 checkpoints/
+# archify build evidence (local paths, regenerable)
+.archify/**/*.json
+!.archify/**/candidate.json
+.archify/**/review-*/
+.archify/**/v340/
+.archify/**/visual-check*/

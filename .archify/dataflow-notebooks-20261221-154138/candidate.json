@@ -1,0 +1,420 @@
+{
+  "schema_version": 1,
+  "diagram_type": "dataflow",
+  "meta": {
+    "title": "SFT → DPO: what 02_sft and 03_dpo do",
+    "output": ".archify/dataflow-notebooks-20261221-154138/notebooks.html",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/derekn4/llm-training-pipeline.git",
+      "provider": "github",
+      "revision": "d4f462ba5a01690554cd0abc299ce977e21628e7"
+    },
+    "views": [
+      {
+        "id": "sft-path",
+        "label": "02 · supervised fine-tuning",
+        "focus": [
+          "base",
+          "quant",
+          "alpaca",
+          "fmt",
+          "sft",
+          "sftcheck"
+        ],
+        "note": "Teach the base model the Instruction/Response format and when to stop, using 5k CodeAlpaca examples."
+      },
+      {
+        "id": "merge-trick",
+        "label": "The merge: why reference = SFT",
+        "focus": [
+          "sft",
+          "merge",
+          "dpo"
+        ],
+        "note": "TRL's reference is the model with the adapter off. Merging SFT first makes adapter-off equal SFT, so beta limits drift from SFT."
+      },
+      {
+        "id": "dpo-path",
+        "label": "03 · preference tuning (DPO)",
+        "focus": [
+          "cuf",
+          "filter",
+          "dpo",
+          "dpoadapter",
+          "dpocheck"
+        ],
+        "note": "Only clear preferences (margin >= 2) that fit untruncated; train a fresh r=16 adapter, then check for length bias."
+      }
+    ],
+    "viewBox": [
+      1068,
+      500
+    ],
+    "legend": {
+      "entries": {
+        "emphasis": {
+          "label": "training path"
+        },
+        "security": {
+          "label": "filtered preference pairs"
+        },
+        "dashed": {
+          "label": "qualitative check"
+        },
+        "default": {
+          "label": "raw input"
+        },
+        "database": {
+          "label": "dataset / saved weights"
+        }
+      }
+    }
+  },
+  "stages": [
+    {
+      "label": "Inputs"
+    },
+    {
+      "label": "Prepare"
+    },
+    {
+      "label": "SFT (02_sft)"
+    },
+    {
+      "label": "DPO (03_dpo)"
+    },
+    {
+      "label": "Outputs"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "base",
+      "type": "external",
+      "label": "Qwen2.5-0.5B",
+      "sublabel": "base model",
+      "stage": 0,
+      "row": 0,
+      "tag": "frozen",
+      "sources": [
+        {
+          "path": "02_sft.ipynb",
+          "label": "model_id + BitsAndBytesConfig"
+        }
+      ],
+      "height": 58
+    },
+    {
+      "id": "alpaca",
+      "type": "database",
+      "label": "CodeAlpaca-20k",
+      "sublabel": "instruction→code",
+      "stage": 0,
+      "row": 1,
+      "tag": "SFT data",
+      "sources": [
+        {
+          "path": "02_sft.ipynb",
+          "label": "load_dataset CodeAlpaca"
+        }
+      ],
+      "height": 58
+    },
+    {
+      "id": "cuf",
+      "type": "database",
+      "label": "CodeUltraFeedback",
+      "sublabel": "chosen / rejected",
+      "stage": 0,
+      "row": 2,
+      "tag": "9.5k pairs",
+      "sources": [
+        {
+          "path": "03_dpo.ipynb",
+          "label": "load_dataset CodeUltraFeedback"
+        }
+      ],
+      "height": 58
+    },
+    {
+      "id": "quant",
+      "type": "backend",
+      "label": "Load in 4-bit",
+      "sublabel": "NF4, ~0.75 GB",
+      "stage": 1,
+      "row": 0,
+      "tag": "QLoRA",
+      "sources": [
+        {
+          "path": "02_sft.ipynb",
+          "label": "4-bit load + kbit prep"
+        }
+      ],
+      "height": 58
+    },
+    {
+      "id": "fmt",
+      "type": "backend",
+      "label": "Template + split",
+      "sublabel": "prompt template",
+      "stage": 1,
+      "row": 1,
+      "tag": "5k / 1k",
+      "sources": [
+        {
+          "path": "02_sft.ipynb",
+          "label": "format_example + split"
+        }
+      ],
+      "height": 58
+    },
+    {
+      "id": "filter",
+      "type": "security",
+      "label": "Pair filter",
+      "sublabel": "margin ≥ 2, fits",
+      "stage": 1,
+      "row": 2,
+      "tag": "1000 / 150",
+      "sources": [
+        {
+          "path": "03_dpo.ipynb",
+          "label": "MIN_RATING_MARGIN filter"
+        }
+      ],
+      "height": 58
+    },
+    {
+      "id": "sft",
+      "type": "backend",
+      "label": "QLoRA SFT",
+      "sublabel": "LoRA r=8, 2 epochs",
+      "stage": 2,
+      "row": 0,
+      "tag": "val 0.8900",
+      "sources": [
+        {
+          "path": "02_sft.ipynb",
+          "label": "run_sft + r=8 rerun"
+        }
+      ],
+      "height": 58
+    },
+    {
+      "id": "merge",
+      "type": "backend",
+      "label": "Merge adapter",
+      "sublabel": "into fp16 base",
+      "stage": 2,
+      "row": 1,
+      "tag": "sft-r8-merged",
+      "sources": [
+        {
+          "path": "03_dpo.ipynb",
+          "label": "merge_and_unload"
+        }
+      ],
+      "height": 58
+    },
+    {
+      "id": "dpo",
+      "type": "backend",
+      "label": "DPO training",
+      "sublabel": "LoRA r=16, 1 epoch",
+      "stage": 3,
+      "row": 1,
+      "tag": "β 0.1 vs 0.5",
+      "sources": [
+        {
+          "path": "03_dpo.ipynb",
+          "label": "run_dpo + beta runs"
+        }
+      ],
+      "height": 58
+    },
+    {
+      "id": "sftcheck",
+      "type": "frontend",
+      "label": "Base vs SFT",
+      "sublabel": "20 prompts",
+      "stage": 4,
+      "row": 0,
+      "tag": "stop leaks",
+      "sources": [
+        {
+          "path": "02_sft.ipynb",
+          "label": "qualitative comparison"
+        }
+      ],
+      "height": 58
+    },
+    {
+      "id": "dpoadapter",
+      "type": "database",
+      "label": "DPO adapter",
+      "sublabel": "dpo-beta0.1",
+      "stage": 4,
+      "row": 1,
+      "tag": "→ 04_eval",
+      "sources": [
+        {
+          "path": "03_dpo.ipynb",
+          "label": "save_adapter=True"
+        }
+      ],
+      "height": 58
+    },
+    {
+      "id": "dpocheck",
+      "type": "frontend",
+      "label": "SFT vs DPO",
+      "sublabel": "20 prompts",
+      "stage": 4,
+      "row": 2,
+      "tag": "length bias",
+      "sources": [
+        {
+          "path": "03_dpo.ipynb",
+          "label": "length inflation check"
+        }
+      ],
+      "height": 58
+    }
+  ],
+  "flows": [
+    {
+      "id": "base-quant",
+      "from": "base",
+      "to": "quant",
+      "label": "weights",
+      "variant": "default"
+    },
+    {
+      "id": "quant-sft",
+      "from": "quant",
+      "to": "sft",
+      "label": "frozen 4-bit base",
+      "variant": "emphasis",
+      "route": "straight"
+    },
+    {
+      "id": "alpaca-fmt",
+      "from": "alpaca",
+      "to": "fmt",
+      "label": "20k examples",
+      "variant": "default"
+    },
+    {
+      "id": "fmt-sft",
+      "from": "fmt",
+      "to": "sft",
+      "label": "train / val",
+      "variant": "emphasis"
+    },
+    {
+      "id": "sft-merge",
+      "from": "sft",
+      "to": "merge",
+      "label": "r=8 adapter",
+      "variant": "emphasis",
+      "labelAt": [
+        530,
+        214
+      ]
+    },
+    {
+      "id": "sft-check",
+      "from": "sft",
+      "to": "sftcheck",
+      "label": "generate",
+      "variant": "dashed"
+    },
+    {
+      "id": "cuf-filter",
+      "from": "cuf",
+      "to": "filter",
+      "label": "rated pairs",
+      "variant": "default"
+    },
+    {
+      "id": "filter-dpo",
+      "from": "filter",
+      "to": "dpo",
+      "label": "clear preferences",
+      "variant": "security",
+      "fromSide": "right",
+      "toSide": "bottom",
+      "via": [
+        [
+          745,
+          385
+        ]
+      ]
+    },
+    {
+      "id": "merge-dpo",
+      "from": "merge",
+      "to": "dpo",
+      "label": "policy + reference",
+      "variant": "emphasis"
+    },
+    {
+      "id": "dpo-adapter",
+      "from": "dpo",
+      "to": "dpoadapter",
+      "label": "β=0.1 saved",
+      "variant": "emphasis"
+    },
+    {
+      "id": "adapter-check",
+      "from": "dpoadapter",
+      "to": "dpocheck",
+      "label": "adapter on/off",
+      "variant": "dashed",
+      "labelAt": [
+        960,
+        328
+      ]
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "02 · SFT: teach the format",
+      "items": [
+        "Base Qwen only autocompletes: it never stops and invents the next ### Instruction block",
+        "Train small LoRA matrices on a frozen 4-bit base with 5k CodeAlpaca examples",
+        "Ablations: r=8 beat r=64 (0.8903 vs 0.9122 val loss) with 8x fewer params",
+        "r=8 rerun with saving on reproduced it (0.8900) and is DPO's starting point"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "The merge: why it matters",
+      "items": [
+        "DPO measures drift from a reference model; TRL gets it by turning the adapter off",
+        "If SFT stayed a separate adapter, adapter-off would be the raw base: wrong reference",
+        "Merging SFT into the weights makes adapter-off = SFT, and a fresh r=16 adapter learns on top"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "03 · DPO: teach preferences",
+      "items": [
+        "Keep pairs where chosen beats rejected by 2+ points; 4-vs-3 pairs are mostly noise",
+        "Drop pairs that would be truncated so the model never learns to prefer cut-off answers",
+        "β=0.1 (saved, goes to 04_eval) vs β=0.5 (5x tighter leash on drift from SFT)"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "What healthy DPO looks like",
+      "items": [
+        "Loss starts near 0.693 (ln 2) and falls; nan or exactly 0 means it broke",
+        "rewards/accuracies rises from 0.5 (chance) toward 0.7+",
+        "Length ratio DPO/SFT well above 1.0 with no quality gain = verbosity, not improvement"
+      ]
+    }
+  ]
+}
