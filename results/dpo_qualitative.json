@@ -1,0 +1,102 @@
+[
+  {
+    "prompt": "Write a Python function that takes a list of numbers and returns the sum of all even numbers.",
+    "sft": "def sum_even_numbers(numbers):\n    even_sum = 0\n    for num in numbers:\n        if num % 2 == 0:\n            even_sum += num\n    return even_sum",
+    "dpo": "def sum_even_numbers(numbers):\n    even_sum = 0\n    for num in numbers:\n        if num % 2 == 0:\n            even_sum += num\n    return even_sum"
+  },
+  {
+    "prompt": "Write a Python function to reverse a string without using slicing.",
+    "sft": "def reverse_string(s):\n    left = 0\n    right = len(s) - 1\n    while right > left:\n        s[left], s[right] = s[right], s[left]\n        left += 1\n        right -= 1\n    return s",
+    "dpo": "def reverse_string(s):\n    left = 0\n    right = len(s) - 1\n    while right > left:\n        s[left], s[right] = s[right], s[left]\n        left += 1\n        right -= 1\n    return s"
+  },
+  {
+    "prompt": "Write a SQL query to find the second highest salary from an Employees table.",
+    "sft": "SELECT MAX(salary) AS SecondHighestSalary\nFROM Employees\nWHERE salary < (SELECT MAX(salary) FROM Employees);",
+    "dpo": "SELECT MAX(salary) AS SecondHighestSalary\nFROM Employees\nWHERE salary < (SELECT MAX(salary) FROM Employees);"
+  },
+  {
+    "prompt": "Write a JavaScript function that debounces another function by a given delay.",
+    "sft": "function debounce(func, delay) {\n    let timeout;\n    return function() {\n        clearTimeout(timeout);\n        timeout = setTimeout(func, delay);\n    }\n}",
+    "dpo": "function debounce(func, delay) {\n    let timeout;\n    return function() {\n        const now = Date.now();\n        if (now - timeout > delay) {\n            func.apply(this, arguments);\n        }\n        timeout = now;\n    };\n}"
+  },
+  {
+    "prompt": "Implement binary search in Python. Return the index of the target, or -1 if it is not present.",
+    "sft": "def binary_search(arr, target):\n    left = 0\n    right = len(arr) - 1\n    while left <= right:\n        mid = (left + right) // 2\n        if arr[mid] == target:\n            return mid\n        elif arr[mid] < target:\n            left = mid + 1\n        else:\n            right = mid - 1\n    return -1",
+    "dpo": "def binary_search(arr, target):\n    left, right = 0, len(arr) - 1\n    while left <= right:\n        mid = (left + right) // 2\n        if arr[mid] == target:\n            return mid\n        elif arr[mid] < target:\n            left = mid + 1\n        else:\n            right = mid - 1\n    return -1"
+  },
+  {
+    "prompt": "Write a Python class Stack with push, pop, and peek methods.",
+    "sft": "class Stack:\n    def __init__(self):\n        self.items = []\n\n    def push(self, item):\n        self.items.append(item)\n\n    def pop(self):\n        return self.items.pop()\n\n    def peek(self):\n        return self.items[-1]",
+    "dpo": "class Stack:\n    def __init__(self):\n        self.items = []\n\n    def push(self, item):\n        self.items.append(item)\n\n    def pop(self):\n        return self.items.pop()\n\n    def peek(self):\n        return self.items[-1]"
+  },
+  {
+    "prompt": "Convert this loop into a list comprehension:\n\nresult = []\nfor x in range(10):\n    if x % 2 == 0:\n        result.append(x * x)",
+    "sft": "result = [x * x for x in range(10) if x % 2 == 0]",
+    "dpo": "result = [x * x for x in range(10) if x % 2 == 0]"
+  },
+  {
+    "prompt": "Fix this function so it handles division by zero:\n\ndef divide(a, b):\n    return a / b",
+    "sft": "def divide(a, b):\n    if b == 0:\n        return \"Error: Division by zero is not allowed\"\n    else:\n        return a / b",
+    "dpo": "def divide(a, b):\n    if b == 0:\n        raise ZeroDivisionError(\"Cannot divide by zero\")\n    return a / b"
+  },
+  {
+    "prompt": "Write a bash command to find all files larger than 100MB in the current directory.",
+    "sft": "find . -type f -size +100M",
+    "dpo": "find . -type f -size +100M"
+  },
+  {
+    "prompt": "Write a Python function that reads a CSV file and returns a list of dictionaries.",
+    "sft": "def read_csv_file(file_path):\n    with open(file_path, 'r') as f:\n        csv_data = csv.reader(f)\n        return [dict(row) for row in csv_data]",
+    "dpo": "def read_csv_file(file_path):\n    with open(file_path, 'r') as file:\n        data = csv.DictReader(file)\n        return [dict(row) for row in data]"
+  },
+  {
+    "prompt": "Write a C function that swaps two integers using pointers.",
+    "sft": "void swap(int *a, int *b) \n{ \n    int temp = *a; \n    *a = *b; \n    *b = temp; \n}",
+    "dpo": "void swap(int *a, int *b) \n{ \n    int temp = *a; \n    *a = *b; \n    *b = temp; \n}"
+  },
+  {
+    "prompt": "Write a regular expression that matches a valid email address.",
+    "sft": "\\b[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,3}\\b",
+    "dpo": "\\b[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,3}\\b"
+  },
+  {
+    "prompt": "Sort this list of dictionaries by the 'age' key:\n\npeople = [{'name': 'A', 'age': 30}, {'name': 'B', 'age': 25}]",
+    "sft": "people.sort(key=lambda x: x['age'])",
+    "dpo": "sorted_people = sorted(people, key=lambda x: x['age'])"
+  },
+  {
+    "prompt": "Write a pytest unit test for a function add(a, b) that returns the sum of its arguments.",
+    "sft": "def test_add():\n    assert add(1, 2) == 3\n    assert add(10, 5) == 15",
+    "dpo": "def test_add():\n    assert add(1, 2) == 3\n    assert add(5, 7) == 12"
+  },
+  {
+    "prompt": "Write a Python decorator that measures how long a function takes to run.",
+    "sft": "def measure_time(func):\n    def wrapper(*args, **kwargs):\n        start_time = time.time()\n        result = func(*args, **kwargs)\n        end_time = time.time()\n        print(f\"Function {func.__name__} took {end_time - start_time} seconds to run.\")\n        return result\n    return wrapper",
+    "dpo": "def measure_time(func):\n    def wrapper(*args, **kwargs):\n        start_time = time.time()\n        result = func(*args, **kwargs)\n        end_time = time.time()\n        print(f\"Function {func.__name__} took {end_time - start_time} seconds to run.\")\n        return result\n    return wrapper"
+  },
+  {
+    "prompt": "Explain what a Python decorator is in two sentences.",
+    "sft": "A decorator is a function that takes another function as an argument and adds some functionality to it. It can be used to modify the behavior of a function, add new functionality, or modify the input and output of a function.",
+    "dpo": "A decorator is a function that takes another function as an argument and adds its own functionality to the existing function. It can be used to modify the behavior of a function, add additional functionality, or modify the execution of the function. Decorators are commonly used to add logging, error handling, and other features to functions."
+  },
+  {
+    "prompt": "Explain the difference between a list and a tuple in Python.",
+    "sft": "A list is a collection of items that are stored in an array-like structure, while a tuple is a collection of items that are stored in a fixed order. Lists are mutable, meaning that their items can be changed after creation, while tuples are immutable, meaning that their items cannot be changed after creation. Tuples are often used when we need to store multiple items in a single variable, while lists are often used when we need to store multiple items in a single variable.",
+    "dpo": "A list is a collection of items that are stored in contiguous memory locations, while a tuple is a collection of items that are stored in contiguous memory locations, but are stored in a different order. Lists are mutable, meaning that their items can be changed after they are created, while tuples are immutable, meaning that their items cannot be changed once they are created. Tuples are often used when we need to store multiple values in a single variable, while lists are often used when we need to store multiple values in a single variable."
+  },
+  {
+    "prompt": "What is the average time complexity of inserting into a hash table, and why?",
+    "sft": "The average time complexity of inserting into a hash table is O(1), as the hash table is a linear data structure and the insertion operation takes constant time.",
+    "dpo": "The average time complexity of inserting into a hash table is O(1), which means that the time complexity is linear with respect to the number of elements in the hash table. This is because the hash table is a linear data structure, and the insertion operation requires constant time to insert an element into the hash table. Additionally, the hash function used in the hash table is also linear, so the overall time complexity is linear with respect to the number of elements in the hash table."
+  },
+  {
+    "prompt": "Do the thing with the data.",
+    "sft": "The data should be cleaned and preprocessed before being used for analysis. This can be done by removing any missing values, handling outliers, and normalizing the data. Additionally, it can be helpful to use techniques such as feature selection and regularization to improve the accuracy of the model.",
+    "dpo": "The data should be cleaned and preprocessed before being used for analysis. This can be done by removing any missing values, handling outliers, and normalizing the data. Additionally, it can be done by splitting the data into training and testing sets, and then using machine learning algorithms to predict the outcome."
+  },
+  {
+    "prompt": "Write a function that returns the largest prime number.",
+    "sft": "def largest_prime(n):\n    largest = 0\n    for i in range(2, n):\n        if is_prime(i):\n            largest = i\n    return largest",
+    "dpo": "def largest_prime(n):\n    largest = 0\n    for i in range(2, n):\n        if is_prime(i):\n            largest = max(largest, i)\n    return largest\n\ndef is_prime(num):\n    if num < 2:\n        return False\n    for i in range(2, int(num**0.5) + 1):\n        if num % i == 0:\n            return False\n    return True"
+  }
+]
