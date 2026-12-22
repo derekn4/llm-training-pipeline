@@ -10,10 +10,15 @@ An end-to-end LLM training pipeline covering all four stages of modern language 
 | Pretrain (exp 1: high LR) | 30M GPT | TinyStories | 1.7782 | 2000 steps, lr=6e-4 |
 | SFT (LoRA r=64) | Qwen2.5-0.5B | CodeAlpaca-20k (5k subset) | 0.9122 | QLoRA, 2 epochs |
 | SFT (LoRA r=8) | Qwen2.5-0.5B | CodeAlpaca-20k (5k subset) | **0.8903** | best run -- 8x fewer adapter params |
-| DPO | Qwen2.5-0.5B | TBD | TBD | Coming in Phase 3 |
+| DPO (beta=0.1) | Qwen2.5-0.5B + SFT r=8 | CodeUltraFeedback (1k pairs) | 0.5567 | DPO loss, not LM loss; reward accuracy 0.687 |
 
 Val losses are only comparable *within* a stage. The pretraining and SFT numbers come from
-different models, tokenizers, and objectives, so 0.89 is not "better than" 1.67.
+different models, tokenizers, and objectives, so 0.89 is not "better than" 1.67. The DPO
+number is a preference loss (starts at ln 2 = 0.693), a different objective again.
+
+![SFT to DPO pipeline](docs/pipeline-diagram.png)
+
+Interactive version: `.archify/dataflow-notebooks-20261221-154138/notebooks.html`.
 
 ## Pipeline Overview
 
@@ -25,7 +30,7 @@ Phase 2: Supervised Fine-Tuning (SFT)
   Qwen2.5-0.5B base → QLoRA → CodeAlpaca instruction data → SFT checkpoint
 
 Phase 3: Post-Training Alignment (DPO)
-  SFT checkpoint → preference dataset → DPO → aligned checkpoint
+  SFT r=8 adapter → merge into base → CodeUltraFeedback pairs (margin >= 2) → DPO → aligned adapter
 
 Phase 4: Evaluation
   All checkpoints → lm-evaluation-harness + LLM-as-judge → results table
@@ -131,6 +136,9 @@ plus a regularization effect from simply having less capacity to overfit with.
 loss, widest gap -- and its best eval landed at step 15 of 32, meaning val loss turned
 upward halfway through and kept climbing.
 
+The r=8 run was re-run with checkpointing on so DPO had weights to start from; it landed at
+0.8900 against the recorded 0.8903 (log in `results/sft-r8-n5000_log.json`).
+
 *Caveat on the rank result:* the baseline was measured at only 2 eval points (`eval_steps=200`
 on a 314-step run) while the ablations use ~8, and every run is a single seed. A 0.022 delta
 between an under-sampled curve and a well-sampled one is suggestive, not conclusive.
@@ -177,15 +185,53 @@ def even_sum(numbers):
 
 ## Phase 3: Post-Training Alignment (DPO)
 
-*Coming soon*
+Aligned the SFT checkpoint with Direct Preference Optimization via `trl`'s `DPOTrainer`:
+no separate reward model, just a classification-style loss on (chosen, rejected) pairs
+against a frozen reference policy.
 
-Aligning the SFT checkpoint using Direct Preference Optimization -- the industry-standard alternative to RLHF PPO that eliminates the need for a separate reward model.
+**Setup:**
+- Policy: the Phase 2 r=8 SFT adapter **merged** into the fp16 base, re-quantized to 4-bit NF4, plus a fresh LoRA r=16 adapter
+- Data: `coseal/CodeUltraFeedback_binarized` (code-instruction pairs rated 1-5), filtered to rating margin >= 2 and to pairs that fit 256 prompt + 384 completion tokens untruncated; 1000 train / 150 val
+- Training: 1 epoch, lr 5e-5 cosine, batch 1 x grad accum 16, fp16 mixed precision, seed 42
+- Hardware: single T4, 1.17 GB peak VRAM, ~20 min per run
 
-**Planned:**
-- Method: DPO via trl DPOTrainer
-- Dataset: custom preference pairs (chosen/rejected) sampled from SFT model
-- Ablations: beta (KL penalty) at 0.1 vs 0.5
-- Analysis: reward hacking, length bias, KL divergence from reference
+**Why merge first.** With a PEFT model and `ref_model=None`, TRL computes the reference by
+*disabling the adapter*. If the SFT adapter were still attached, the reference would be the
+raw base model, and beta would constrain drift from a model we had deliberately moved away
+from. Merging makes adapter-disabled == SFT, so the KL leash is measured from SFT.
+
+**Beta ablation:**
+
+| Run | beta | Eval loss | Reward accuracy | Reward margin | Margin / beta | log(pi/pi_sft) |
+|-----|------|-----------|-----------------|---------------|---------------|----------------|
+| dpo-beta0.1 | 0.1 | **0.5567** | 0.687 | 0.594 | **5.94** | **6.21** |
+| dpo-beta0.5 | 0.5 | 0.6350 | 0.693 | 0.796 | 1.59 | 2.35 |
+
+- **DPO learned the preference.** Held-out reward accuracy is ~0.69 for both runs against 0.5 chance, and eval loss is below the ln 2 starting point.
+- **Beta did not change *whether* it learned, only *how far it moved*.** 0.687 vs 0.693 is one pair out of 150 (standard error ~0.04). But in log-prob terms, beta=0.1 pushed chosen and rejected 3.7x further apart (margin / beta 5.9 vs 1.6 nats) and drifted 2.6x further from SFT. The raw reward-margin column points the other way because it includes beta -- it is not comparable across beta values.
+- **Accuracy saturated almost immediately.** Both runs hit ~0.70 at the first eval (step 7, ~110 pairs) and stayed flat; the rest of training grew the margin, not the accuracy. With a margin >= 2 filter the ranking signal is easy -- more pairs would sharpen it rather than discover it.
+- **beta=0.5 trained less smoothly.** Its eval loss spiked to 0.74 and accuracy dipped to 0.60 at step 21 before recovering; beta=0.1 decreased almost monotonically.
+- **Both chosen *and* rejected got more likely.** The implicit rewards for both stay positive throughout (beta=0.1 final: +0.92 chosen, +0.32 rejected), so the mean log-ratio vs SFT is +6.2. Classic DPO usually pushes rejected *down*. Here both sides of every pair were written by strong LLMs in a fuller, more explanatory style than CodeAlpaca's terse answers, so on top of learning which answer wins, the policy moved toward the preference data's style. That is an off-policy-data effect, and it predicts the next result.
+
+**SFT vs DPO (beta=0.1)** on the same 20 held-out prompts as Phase 2, greedy decoding. Full
+side-by-side in `results/dpo_qualitative.md`.
+
+| Metric | SFT | DPO |
+|--------|-----|-----|
+| Mean response length (chars) | 163 | 203 |
+| Mean response length (tokens) | 42 | 50 |
+| Byte-identical to SFT | - | 9/20 |
+
+DPO left 9 answers untouched and lengthened most of the other 11 (overall 1.24x). The
+growth is concentrated in explanation prompts, and it cuts both ways:
+
+- **Real improvement:** for the (ill-posed) "largest prime" prompt, SFT called an undefined `is_prime`; DPO also wrote the helper, so its code actually runs. (Neither pushed back on the premise.)
+- **Instruction violation:** "Explain what a Python decorator is in **two sentences**" -- DPO answered in three.
+- **Padding that introduced an error:** for hash-table insertion, SFT gave a short answer (O(1), with a wrong justification). DPO tripled the length and contradicted itself: "O(1), which means that the time complexity is linear."
+
+So the length increase is part earned, part length bias. Phase 4 separates them: the
+LLM-judge rubric scores correctness and conciseness independently, and pairwise DPO-vs-SFT
+judgments run in both orders to control for position bias.
 
 ## Phase 4: Evaluation
 
@@ -211,7 +257,10 @@ llm-training-pipeline/
 │   ├── sft_r64_log.json    # baseline train/eval loss history
 │   ├── sft_*_log.json      # one per ablation run
 │   ├── sft_ablations.md    # ablation comparison table
-│   └── sft_qualitative.md  # 20-prompt base vs SFT side-by-side
+│   ├── sft_qualitative.md  # 20-prompt base vs SFT side-by-side
+│   ├── dpo_*_log.json      # DPO train/eval history per beta
+│   ├── dpo_ablations.md    # beta ablation table
+│   └── dpo_qualitative.md  # 20-prompt SFT vs DPO side-by-side + length check
 ├── checkpoints/            # saved model checkpoints (gitignored)
 ├── model.py                # GPT architecture (based on nanoGPT)
 ├── configurator.py         # config override utility (from nanoGPT)
@@ -250,9 +299,9 @@ All training runs on Google Colab Pro (NVIDIA T4, 15GB VRAM).
 |-------|---------------|
 | Pretraining (30M, 5000 steps) | ~$2-5 |
 | SFT (QLoRA, 0.5B, 3 runs) | ~$5-10 |
-| DPO | ~$5-10 |
+| DPO (2 runs, ~20 min each) | ~$1-3 |
 | Evaluation | ~$3-5 |
-| **Total** | **~$15-30** |
+| **Total** | **~$11-23** |
 
 ## References
 
